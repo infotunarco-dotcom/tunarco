@@ -292,6 +292,7 @@ select.ein.st-ess{background:#ffe699;color:#7f6000;font-weight:600} select.ein.s
         <div class="links">
           <a id="lk-perso" onclick="goPerso()" title="Ajouter / modifier les listes, colonnes et menus du site" style="background:#fff1dc;color:#b56b00">🛠️<span> Modifier le site</span></a>
           <a id="lk-sync" onclick="syncNow()" title="Envoyer toutes les données vers les fichiers Google Sheets (Présence, Paiement, Base de données)" style="background:#e3f6ea;color:#156b3a">🔄<span> Synchroniser</span></a>
+          <a id="lk-site" onclick="siteSyncSetup()" title="Envoi automatique vers tunarco.fr">🌐<span> tunarco.fr</span></a>
           <a id="lk-save" onclick="exportData()" title="Sauvegarder les données">💾<span> Sauvegarder</span></a>
           <a id="lk-load" onclick="document.getElementById('imp').click()" title="Charger une sauvegarde">📂<span> Charger</span></a>
           <a class="out" onclick="logout()" title="Se déconnecter">⎋</a>
@@ -868,6 +869,37 @@ function autoSave(){
   const el=document.getElementById('autobadge'); if(el && !CLOUD.token) el.textContent = AUTO.ok?('💾 Enregistré '+AUTO.at):'⚠ Sauvegarde auto impossible';
 }
 setInterval(autoSave, 2000); window.addEventListener('beforeunload', autoSave);
+
+// ── Envoi automatique vers tunarco.fr (admin > Académie (présentiel)) ─────────────────────────────
+// Bouton « 🌐 tunarco.fr » : association en un clic avec l'admin de tunarco.fr (la clé arrive toute seule et reste
+// dans ce navigateur). Envoi au plus une fois par minute, si quelque chose a changé.
+const SITE_SYNC={url:'https://tunarco.fr/gestion_sync/webhook', last:'', at:'', ok:null, busy:false, err:''};
+function siteSyncKey(){ return lsGet('tunarco_site_sync_key')||''; }
+function siteSyncBadge(){ const el=document.getElementById('lk-site'); if(!el) return;
+  el.title = !siteSyncKey() ? 'Envoi automatique vers tunarco.fr : cliquez pour coller la clé'
+    : SITE_SYNC.ok===true ? 'tunarco.fr à jour ('+SITE_SYNC.at+')' : SITE_SYNC.ok===false ? 'Envoi vers tunarco.fr impossible : '+SITE_SYNC.err : 'Envoi automatique vers tunarco.fr activé';
+  el.style.color = !siteSyncKey() ? '' : SITE_SYNC.ok===false ? '#c0392b' : '#156b3a'; }
+function siteSync(force){
+  const key=siteSyncKey(); if(!key || !S.session || SITE_SYNC.busy) return;
+  const j=AUTO.last||dataJSON(); if(!force && j===SITE_SYNC.last) return;
+  SITE_SYNC.busy=true;
+  fetch(SITE_SYNC.url,{method:'POST',headers:{'Content-Type':'application/json','X-Sync-Key':key},body:'{"version":1,"date":"'+new Date().toISOString()+'","data":'+j+'}'})
+    .then(r=>r.json().catch(()=>({ok:false,error:'réponse '+r.status})))
+    .then(o=>{ SITE_SYNC.ok=!!o.ok; SITE_SYNC.err=o.error||''; if(o.ok) SITE_SYNC.last=j; SITE_SYNC.at=new Date().toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}); })
+    .catch(()=>{ SITE_SYNC.ok=false; SITE_SYNC.err='pas de connexion'; })
+    .finally(()=>{ SITE_SYNC.busy=false; siteSyncBadge(); });
+}
+function siteSyncSetup(){
+  // Association en un clic : l'admin tunarco.fr (connecté) crée une clé et la renvoie à cette fenêtre
+  const w=window.open('https://equipe.tunarco.fr/presentiel_admin/associer','tq_associer','width=520,height=560');
+  if(!w){ alert('Autorisez les fenêtres (pop-up) pour ce site, puis recliquez sur « 🌐 tunarco.fr ».'); }
+}
+window.addEventListener('message', ev=>{
+  if(ev.origin!=='https://equipe.tunarco.fr' || !ev.data || ev.data.type!=='tq-sync-key' || typeof ev.data.key!=='string') return;
+  lsSet('tunarco_site_sync_key', ev.data.key); SITE_SYNC.last=''; SITE_SYNC.ok=null; siteSyncBadge(); siteSync(true);
+  toast('Associé à tunarco.fr : envoi automatique activé');
+});
+setInterval(()=>siteSync(false), 60000); setTimeout(()=>{ siteSyncBadge(); siteSync(false); }, 5000);
 function backupsList(){ try{ return Object.keys(localStorage).filter(k=>k.startsWith(LS_BK)).sort().reverse(); }catch(e){ return []; } }
 function restoreBackup(k){ const raw=lsGet(k); if(!raw) return; if(!confirm('Revenir aux données du '+fmtD(k.slice(LS_BK.length))+' ? (les modifications faites depuis seront remplacées)')) return;
   const sess=S.session; applyLoaded(JSON.parse(raw)); S.session=S.users.find(u=>u.id===sess.id)||sess; SYNC.base=null; anSelFill(); render(); toast('Données restaurées ✔'); }
