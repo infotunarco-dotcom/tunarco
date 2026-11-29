@@ -259,6 +259,22 @@ select.ein.st-ess{background:#ffe699;color:#7f6000;font-weight:600} select.ein.s
   .two,.split{grid-template-columns:1fr} .form{grid-template-columns:1fr}
   .week{grid-template-columns:1fr 1fr} .pt-row{flex-wrap:wrap}
 }
+/* Figer N° + Nom dans les tableaux de présences */
+.ftable td.idx,.ftable thead tr:first-child th:first-child{width:30px;min-width:30px;max-width:30px;box-sizing:border-box}
+.ftable thead tr:first-child th:nth-child(-n+2),
+.ftable tbody tr>td:nth-child(-n+2){position:sticky;left:0;z-index:2}
+.ftable thead tr:first-child th:nth-child(2),
+.ftable tbody tr>td:nth-child(2){left:30px}
+.ftable thead tr:first-child th:nth-child(-n+2){z-index:4}
+.ftable td.idx,.ftable td.nm2:not([class*="st-"]){background:#fff}
+.ftable tbody tr>td:nth-child(2){box-shadow:3px 0 4px -2px rgba(15,40,70,.25)}
+/* Barre de défilement sous chaque groupe */
+.ftable tr.hsb>td{padding:0!important;border:0!important;background:transparent!important;position:static!important;box-shadow:none!important}
+.hsb-w{position:sticky;left:0;overflow-x:auto;overflow-y:hidden;height:16px;margin:2px 0 6px}
+.hsb-w>div{height:1px}
+.hsb-w::-webkit-scrollbar{height:12px}
+.hsb-w::-webkit-scrollbar-thumb{background:#9fb3c8;border-radius:6px}
+.hsb-w::-webkit-scrollbar-track{background:#e6eef6;border-radius:6px}
 </style>
 </head>
 <body>
@@ -3054,6 +3070,42 @@ function editFerie(i){
 function addLecon(n,l){ if(!l.trim())return; S.lecons[n].push(l.trim()); render(); }
 function delLecon(n,i){ S.lecons[n].splice(i,1); render(); }
 function mvLecon(n,i,d){ const a=S.lecons[n]; if(i+d<0)return; [a[i],a[i+d]]=[a[i+d],a[i]]; render(); }
+</script>
+<script>
+/* Barre de défilement sous chaque groupe (présences) */
+(function(){
+  let busy=false, timer;
+  function build(){
+    busy=true;
+    document.querySelectorAll('.tw').forEach(tw=>{
+      const t=tw.querySelector('table.ftable'); if(!t||!t.tBodies[0]) return;
+      t.querySelectorAll('tr.hsb').forEach(r=>r.remove());
+      if(t.scrollWidth<=tw.clientWidth+2) return;
+      let ncol=0;
+      [...t.tBodies[0].rows].forEach(r=>{let s=0;[...r.cells].forEach(c=>s+=c.colSpan);ncol=Math.max(ncol,s)});
+      [...t.tBodies[0].rows].forEach(r=>{
+        if(!r.classList.contains('grp')) return;
+        let last=r, n=r.nextElementSibling;
+        while(n&&!n.classList.contains('grp')){last=n;n=n.nextElementSibling;}
+        const tr=document.createElement('tr'); tr.className='hsb';
+        const td=document.createElement('td'); td.colSpan=ncol;
+        const w=document.createElement('div'); w.className='hsb-w'; w.style.width=tw.clientWidth+'px';
+        const inner=document.createElement('div'); inner.style.width=t.scrollWidth+'px';
+        w.appendChild(inner); td.appendChild(w); tr.appendChild(td); last.after(tr);
+        w.scrollLeft=tw.scrollLeft;
+        w.addEventListener('scroll',()=>{ if(tw.scrollLeft!==w.scrollLeft) tw.scrollLeft=w.scrollLeft; });
+      });
+      if(!tw.__hsb){ tw.__hsb=1;
+        tw.addEventListener('scroll',()=>tw.querySelectorAll('.hsb-w').forEach(w=>{ if(w.scrollLeft!==tw.scrollLeft) w.scrollLeft=tw.scrollLeft; }));
+      }
+    });
+    setTimeout(()=>busy=false,0);
+  }
+  function sched(){ if(busy) return; clearTimeout(timer); timer=setTimeout(build,120); }
+  new MutationObserver(sched).observe(document.body,{childList:true,subtree:true});
+  window.addEventListener('resize',sched);
+  sched();
+})();
 </script>
 </body>
 </html>
