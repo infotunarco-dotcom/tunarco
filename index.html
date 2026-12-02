@@ -539,7 +539,7 @@ const prixP1 = () => S.prixP1 || (S.prixP1={});
 const prixP2 = () => S.prixP2 || (S.prixP2={});
 const projetDu = e => { if(sansProjet(e)) return 0; const o=e.duProjet; if(o!==undefined && o!==null && o!=='') return +o; if(e.projetType==='P1') return +prixP1()[famille(e.niveau)] || 0; if(e.projetType==='P2') return +prixP2()[famille(e.niveau)] || 0; return S.prixProjet[famille(e.niveau)] || 0; };
 function recettesAuto(compte, t){
-  const L = S.tx.filter(x => compte==='projet' ? x.col==='projet' : compte==='competition' ? x.col==='compet' : compte==='masterclass' ? x.col==='mc' : (x.col!=='projet' && x.col!=='compet' && x.col!=='mc' && (!t || x.trim===t)));
+  const L = S.tx.filter(x => compte==='projet' ? x.col==='projet' : compte==='competition' ? x.col==='compet' : compte==='masterclass' ? x.col==='mc' : compte==='competiteurs' ? x.col==='comp' : (x.col!=='projet' && x.col!=='compet' && x.col!=='mc' && (!t || x.trim===t)));
   return L;
 }
 function soldeCompte(compte, t){
@@ -1381,10 +1381,10 @@ function printRecu(){ $('#printZone').innerHTML = $('#rc').outerHTML; window.pri
 let F_C = {tab:'', detail:false};
 VIEWS.caisse = () => {
   if(!F_C.tab) F_C.tab = curTrim();
-  const compte = F_C.tab==='projet' ? 'projet' : F_C.tab==='competition' ? 'competition' : F_C.tab==='masterclass' ? 'masterclass' : 'academie', t = compte!=='academie'?null:F_C.tab;
-  setHead('État de caisse', compte==='masterclass'?'Master class vacances · frais payés et dépenses':compte==='projet'?'Projet 1+2':compte==='competition'?'Compétitions · frais payés par les parents et dépenses (bus, inscription, eau, composants…)':TRIMS[t].nom+' · les paiements des élèves arrivent automatiquement en recettes');
+  const compte = F_C.tab==='projet' ? 'projet' : F_C.tab==='competition' ? 'competition' : F_C.tab==='masterclass' ? 'masterclass' : F_C.tab==='competiteurs' ? 'competiteurs' : 'academie', t = compte!=='academie'?null:F_C.tab;
+  setHead('État de caisse', compte==='competiteurs'?'Compétiteurs · frais compétiteurs payés (tous trimestres) et dépenses':compte==='masterclass'?'Master class vacances · frais payés et dépenses':compte==='projet'?'Projet 1+2':compte==='competition'?'Compétitions · frais payés par les parents et dépenses (bus, inscription, eau, composants…)':TRIMS[t].nom+' · les paiements des élèves arrivent automatiquement en recettes');
   const tabs = '';
-  const sel = `<select style="font-weight:600;min-width:240px" onchange="F_C.tab=this.value;render()">${[['T1','ETAT DE CAISSE T1'],['T2','ETAT DE CAISSE T2'],['T3','ETAT DE CAISSE T3'],['projet','ETAT DE CAISSE Projet'],['competition','ETAT DE CAISSE Compétitions'],['masterclass','ETAT DE CAISSE Master class']].map(([v,l])=>`<option value="${v}" ${F_C.tab===v?'selected':''}>${l}</option>`).join('')}</select>`;
+  const sel = `<select style="font-weight:600;min-width:240px" onchange="F_C.tab=this.value;render()">${[['T1','ETAT DE CAISSE T1'],['T2','ETAT DE CAISSE T2'],['T3','ETAT DE CAISSE T3'],['projet','ETAT DE CAISSE Projet'],['competition','ETAT DE CAISSE Compétitions'],['competiteurs','ETAT DE CAISSE Compétiteurs'],['masterclass','ETAT DE CAISSE Master class']].map(([v,l])=>`<option value="${v}" ${F_C.tab===v?'selected':''}>${l}</option>`).join('')}</select>`;
   const auto = recettesAuto(compte, t);
   let recL = [];
   if(F_C.detail) recL = auto.map(x=>({date:x.date, libelle:`${colLabel(x.trim,x.col)} – ${elv(x.eleve)?.nom||'?'}`, montant:x.montant, rq:x.mode, auto:1, grp:recCat(x)}));
@@ -1419,7 +1419,7 @@ VIEWS.caisse = () => {
       return `<div class="kpi b"><div class="l">Solde caisse (sans compétiteurs ni virements)</div><div class="v" style="color:${reste<0?'var(--bad)':'var(--green)'}">${dt(reste)}</div>
         <div class="s">Détail du calcul en bas du tableau des dépenses ⬇</div></div>
 `; })()
-    :`<div class="kpi b"><div class="l">Solde ${compte==='projet'?'caisse Projet':compte==='masterclass'?'caisse Master class':compte==='competition'?'caisse Compétitions':'de la période'}</div><div class="v" style="color:${sc.solde<0?'var(--bad)':'var(--green)'}">${dt(sc.solde)}</div></div>`}
+    :`<div class="kpi b"><div class="l">Solde ${compte==='projet'?'caisse Projet':compte==='masterclass'?'caisse Master class':compte==='competiteurs'?'caisse Compétiteurs':compte==='competition'?'caisse Compétitions':'de la période'}</div><div class="v" style="color:${sc.solde<0?'var(--bad)':'var(--green)'}">${dt(sc.solde)}</div></div>`}
   </div>
 
   <div class="grid two" style="align-items:start">
@@ -1471,7 +1471,7 @@ function dupDel(id,oid){ const c=S.caisse.find(x=>x.id===id); if(!confirm(`Suppr
     S.caisse=S.caisse.filter(x=>x!==c); render(); toast('Doublon supprimé ✔'); }
 function mvt(sens, id){
   const c0 = id ? S.caisse.find(x=>x.id===id) : null;
-  const compte = c0 ? c0.compte : F_C.tab==='projet'?'projet':F_C.tab==='competition'?'competition':F_C.tab==='masterclass'?'masterclass':'academie';
+  const compte = c0 ? c0.compte : F_C.tab==='projet'?'projet':F_C.tab==='competition'?'competition':F_C.tab==='masterclass'?'masterclass':F_C.tab==='competiteurs'?'competiteurs':'academie';
   if(compte==='competition' && sens==='out' && !id) return compDepense();
   const c = c0 || {sens, compte, date:TODAY};
   formModal((id?'Modifier – ':'')+(sens==='in'?'Recette':'Dépense'), [
