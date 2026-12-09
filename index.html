@@ -2227,10 +2227,14 @@ const kitsOf = sid => S.kits.filter(k=>k.items.some(i=>i.sid===sid));
 const besoinArticle = (sid, pj) => sum(S.kits.filter(k=>!pj||k.projet===pj), k=>sum(k.items.filter(i=>i.sid===sid), i=>i.q*(+k.eleves||0)));
 const coutKit = k => sum(k.items, i=>i.q*(i.prix ?? stk(i.sid)?.prix ?? 0));
 // Onglet Stock > Frais par niveau : coût par élève (kits P1 + robots P2 + autres frais) comparé aux frais de « Paiements · Projet 1+2 »
-const AUTRES_F = [['boite','Boîte'],['mdf','MDF'],['fer','Fer'],['stickers','Stickers']];
-const autresNiv = n => { S.autresFrais = S.autresFrais || {}; return S.autresFrais[n] || {}; };
-const autresTot = n => { const a = autresNiv(n); return AUTRES_F.reduce((s,[k])=>s+(+a[k]||0),0); };
-function setAutre(n,k,v){ S.autresFrais = S.autresFrais || {}; const a = S.autresFrais[n] = S.autresFrais[n] || {}; a[k] = +v||0; render(); }
+// Autres frais : communs à tous les niveaux (boîte, stickers, étain, colle à chaud) + MDF par niveau
+const AUTRES_G = [['boite','Boîte'],['stickers','Stickers'],['etain','Étain'],['colle','Colle à chaud']];
+const autresG = () => (S.autresGlob = S.autresGlob || {});
+const autresGTot = () => AUTRES_G.reduce((s,[k])=>s+(+autresG()[k]||0),0);
+const mdfNiv = n => +((S.autresFrais||{})[n]||{}).mdf || 0;
+const autresTot = n => autresGTot() + mdfNiv(n);
+function setAutreG(k,v){ autresG()[k] = +v||0; render(); }
+function setMdf(n,v){ S.autresFrais = S.autresFrais || {}; const a = S.autresFrais[n] = S.autresFrais[n] || {}; a.mdf = +v||0; render(); }
 function stockFrais(){
   const kitNiv = (pj,n) => S.kits.filter(k=>k.projet===pj && (k.niveaux||[]).includes(n));
   const vide = '<span style="color:#94a3b8">—</span>';
@@ -2249,15 +2253,17 @@ function stockFrais(){
       +'<td class="num">'+fr(f1)+'</td><td class="num">'+marge(f1,c1===null?null:c1+ca)+'</td>'
       +'<td class="num">'+fr(f2)+'</td><td class="num">'+marge(f2,c2)+'</td></tr>';
   }).join('');
-  const inp = (n,k) => '<input type="number" min="0" step="any" value="'+(+autresNiv(n)[k]||0)+'" style="width:76px;padding:4px 6px" onchange="setAutre(\''+n.replace(/'/g,"\\'")+'\',\''+k+'\',this.value)"> DT';
-  const rowsA = nivs.map(n=>'<tr><td><b>'+h(n)+'</b></td>'+AUTRES_F.map(([k])=>'<td class="num">'+inp(n,k)+'</td>').join('')+'<td class="num"><b>'+dt(autresTot(n))+'</b></td></tr>').join('');
+  const num = (val,onch) => '<input type="number" min="0" step="any" value="'+val+'" style="width:76px;padding:4px 6px" onchange="'+onch+'"> DT';
+  const rowG = '<tr>'+AUTRES_G.map(([k])=>'<td class="num">'+num(+autresG()[k]||0,'setAutreG(\''+k+'\',this.value)')+'</td>').join('')+'<td class="num"><b>'+dt(autresGTot())+'</b></td></tr>';
+  const rowsM = nivs.map(n=>'<tr><td><b>'+h(n)+'</b></td><td class="num">'+num(mdfNiv(n),'setMdf(\''+n.replace(/'/g,"\\'")+'\',this.value)')+'</td><td class="num">'+dt(autresGTot())+'</td><td class="num"><b>'+dt(autresTot(n))+'</b></td></tr>').join('');
   return '<div class="card"><h3>💰 Frais par niveau</h3>'
-    +'<p style="margin:4px 0 10px;color:#64748b;font-size:13px">Coût par élève : kit Projet 1 + robot Projet 2 + autres frais (tableau en bas) · Frais = « Paiements · Projet 1+2 » · Marge = frais − coût · — = pas de kit ou pas de prix</p>'
+    +'<p style="margin:4px 0 10px;color:#64748b;font-size:13px">Coût par élève : kit Projet 1 + robot Projet 2 + autres frais (tableaux en bas) · Frais = « Paiements · Projet 1+2 » · Marge = frais − coût · — = pas de kit ou pas de prix</p>'
     +'<div class="tw"><table><tr><th>Niveau</th><th class="num">Coût P1</th><th class="num">Coût P2</th><th class="num">Autres frais</th><th class="num">Coût total</th><th class="num">Frais P1+2</th><th class="num">Marge P1+2</th><th class="num">Frais P1 seul</th><th class="num">Marge P1</th><th class="num">Frais P2 seul</th><th class="num">Marge P2</th></tr>'
     +rows+'</table></div></div>'
-    +'<div class="card"><h3>🧰 Autres frais par élève</h3>'
-    +'<p style="margin:4px 0 10px;color:#64748b;font-size:13px">Boîte, MDF, fer, stickers… comptés à part des kits. Modifiez les montants : le tableau du haut se recalcule.</p>'
-    +'<div class="tw"><table><tr><th>Niveau</th>'+AUTRES_F.map(([,l])=>'<th class="num">'+l+'</th>').join('')+'<th class="num">Total</th></tr>'+rowsA+'</table></div></div>';
+    +'<div class="card"><h3>🧰 Autres frais communs (tous les niveaux, par élève)</h3>'
+    +'<div class="tw"><table><tr>'+AUTRES_G.map(([,l])=>'<th class="num">'+l+'</th>').join('')+'<th class="num">Total</th></tr>'+rowG+'</table></div></div>'
+    +'<div class="card"><h3>🪵 MDF par niveau (par élève)</h3>'
+    +'<div class="tw"><table><tr><th>Niveau</th><th class="num">MDF</th><th class="num">Frais communs</th><th class="num">Total autres frais</th></tr>'+rowsM+'</table></div></div>';
 }
 VIEWS.stock = () => {
   setHead('Stock & matériel', 'Entrées · Sorties (avec dates) · Reste · Besoin · Manque');
