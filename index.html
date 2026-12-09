@@ -2226,28 +2226,38 @@ const stk = id => S.stock.find(s=>s.id===id);
 const kitsOf = sid => S.kits.filter(k=>k.items.some(i=>i.sid===sid));
 const besoinArticle = (sid, pj) => sum(S.kits.filter(k=>!pj||k.projet===pj), k=>sum(k.items.filter(i=>i.sid===sid), i=>i.q*(+k.eleves||0)));
 const coutKit = k => sum(k.items, i=>i.q*(i.prix ?? stk(i.sid)?.prix ?? 0));
-// Onglet Stock > Frais par niveau : coût par élève (kits P1 + robots P2) comparé aux frais de « Paiements · Projet 1+2 »
+// Onglet Stock > Frais par niveau : coût par élève (kits P1 + robots P2 + autres frais) comparé aux frais de « Paiements · Projet 1+2 »
+const AUTRES_F = [['boite','Boîte'],['mdf','MDF'],['fer','Fer'],['stickers','Stickers']];
+const autresNiv = n => { S.autresFrais = S.autresFrais || {}; return S.autresFrais[n] || {}; };
+const autresTot = n => { const a = autresNiv(n); return AUTRES_F.reduce((s,[k])=>s+(+a[k]||0),0); };
+function setAutre(n,k,v){ S.autresFrais = S.autresFrais || {}; const a = S.autresFrais[n] = S.autresFrais[n] || {}; a[k] = +v||0; render(); }
 function stockFrais(){
   const kitNiv = (pj,n) => S.kits.filter(k=>k.projet===pj && (k.niveaux||[]).includes(n));
   const vide = '<span style="color:#94a3b8">—</span>';
   const marge = (f,c) => { if(!f || c===null) return vide; const m=f-c; return '<b style="color:'+(m<0?'#dc2626':m<30?'#ea580c':'#16a34a')+'">'+dt(m)+'</b>'; };
   const sp = (typeof SANSP==='function' ? SANSP() : S.sansProjet) || [];
+  const nivs = NIVEAUX.filter(n=>!sp.includes(n));
   const rows = NIVEAUX.map(n=>{
-    if(sp.includes(n)) return '<tr><td><b>'+h(n)+'</b></td><td colspan="9" style="color:#94a3b8">Sans projet</td></tr>';
+    if(sp.includes(n)) return '<tr><td><b>'+h(n)+'</b></td><td colspan="10" style="color:#94a3b8">Sans projet</td></tr>';
     const f = famille(n), k1 = kitNiv('P1',n), k2 = kitNiv('P2',n);
-    const c1 = k1.length ? coutKit(k1[0]) : null, c2 = k2.length ? coutKit(k2[0]) : null;
-    const ct = (c1===null || c2===null) ? null : c1+c2;
+    const c1 = k1.length ? coutKit(k1[0]) : null, c2 = k2.length ? coutKit(k2[0]) : null, ca = autresTot(n);
+    const ct = (c1===null || c2===null) ? null : c1+c2+ca;
     const fT = +S.prixProjet[f]||0, f1 = +prixP1()[f]||0, f2 = +prixP2()[f]||0;
     const v = x => x===null ? vide : dt(x), fr = x => x ? dt(x) : vide;
-    return '<tr><td><b>'+h(n)+'</b></td><td class="num">'+v(c1)+'</td><td class="num">'+v(c2)+'</td><td class="num"><b>'+v(ct)+'</b></td>'
+    return '<tr><td><b>'+h(n)+'</b></td><td class="num">'+v(c1)+'</td><td class="num">'+v(c2)+'</td><td class="num">'+(ca?dt(ca):vide)+'</td><td class="num"><b>'+v(ct)+'</b></td>'
       +'<td class="num">'+fr(fT)+'</td><td class="num">'+marge(fT,ct)+'</td>'
-      +'<td class="num">'+fr(f1)+'</td><td class="num">'+marge(f1,c1)+'</td>'
+      +'<td class="num">'+fr(f1)+'</td><td class="num">'+marge(f1,c1===null?null:c1+ca)+'</td>'
       +'<td class="num">'+fr(f2)+'</td><td class="num">'+marge(f2,c2)+'</td></tr>';
   }).join('');
+  const inp = (n,k) => '<input type="number" min="0" step="any" value="'+(+autresNiv(n)[k]||0)+'" style="width:76px;padding:4px 6px" onchange="setAutre(\''+n.replace(/'/g,"\\'")+'\',\''+k+'\',this.value)"> DT';
+  const rowsA = nivs.map(n=>'<tr><td><b>'+h(n)+'</b></td>'+AUTRES_F.map(([k])=>'<td class="num">'+inp(n,k)+'</td>').join('')+'<td class="num"><b>'+dt(autresTot(n))+'</b></td></tr>').join('');
   return '<div class="card"><h3>💰 Frais par niveau</h3>'
-    +'<p style="margin:4px 0 10px;color:#64748b;font-size:13px">Coût par élève (kits Projet 1 et robots Projet 2 de chaque niveau) · Frais = « Paiements · Projet 1+2 » · Marge = frais − coût · — = pas de kit ou pas de prix</p>'
-    +'<div class="tw"><table><tr><th>Niveau</th><th class="num">Coût P1</th><th class="num">Coût P2</th><th class="num">Coût P1+2</th><th class="num">Frais P1+2</th><th class="num">Marge P1+2</th><th class="num">Frais P1 seul</th><th class="num">Marge P1</th><th class="num">Frais P2 seul</th><th class="num">Marge P2</th></tr>'
-    +rows+'</table></div></div>';
+    +'<p style="margin:4px 0 10px;color:#64748b;font-size:13px">Coût par élève : kit Projet 1 + robot Projet 2 + autres frais (tableau en bas) · Frais = « Paiements · Projet 1+2 » · Marge = frais − coût · — = pas de kit ou pas de prix</p>'
+    +'<div class="tw"><table><tr><th>Niveau</th><th class="num">Coût P1</th><th class="num">Coût P2</th><th class="num">Autres frais</th><th class="num">Coût total</th><th class="num">Frais P1+2</th><th class="num">Marge P1+2</th><th class="num">Frais P1 seul</th><th class="num">Marge P1</th><th class="num">Frais P2 seul</th><th class="num">Marge P2</th></tr>'
+    +rows+'</table></div></div>'
+    +'<div class="card"><h3>🧰 Autres frais par élève</h3>'
+    +'<p style="margin:4px 0 10px;color:#64748b;font-size:13px">Boîte, MDF, fer, stickers… comptés à part des kits. Modifiez les montants : le tableau du haut se recalcule.</p>'
+    +'<div class="tw"><table><tr><th>Niveau</th>'+AUTRES_F.map(([,l])=>'<th class="num">'+l+'</th>').join('')+'<th class="num">Total</th></tr>'+rowsA+'</table></div></div>';
 }
 VIEWS.stock = () => {
   setHead('Stock & matériel', 'Entrées · Sorties (avec dates) · Reste · Besoin · Manque');
