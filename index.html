@@ -537,7 +537,7 @@ const SANSP = () => S.sansProjet || (S.sansProjet=['1ère PréapaTech']);
 const sansProjet = e => SANSP().includes(e.niveau);
 const prixP1 = () => S.prixP1 || (S.prixP1={});
 const prixP2 = () => S.prixP2 || (S.prixP2={});
-const projetDu = e => { if(sansProjet(e)) return 0; const o=e.duProjet; if(o!==undefined && o!==null && o!=='') return +o; if(e.projetType==='P1') return +prixP1()[famille(e.niveau)] || 0; if(e.projetType==='P2') return +prixP2()[famille(e.niveau)] || 0; return S.prixProjet[famille(e.niveau)] || 0; };
+const projetDu = e => { if(sansProjet(e)) return 0; const o=e.duProjet; if(o!==undefined && o!==null && o!=='') return +o; if(e.projetType==='P1') return +prixP1()[famille(e.niveau)] || 0; if(e.projetType==='P2') return +prixP2()[famille(e.niveau)] || 0; return prixProjetDe(e.niveau); };
 function recettesAuto(compte, t){
   const L = S.tx.filter(x => compte==='projet' ? x.col==='projet' : compte==='competition' ? x.col==='compet' : compte==='masterclass' ? x.col==='mc' : compte==='competiteurs' ? x.col==='comp' : (x.col!=='projet' && x.col!=='compet' && x.col!=='mc' && (!t || x.trim===t)));
   return L;
@@ -1146,7 +1146,7 @@ function payProjet(){
       <td class="nm" onclick="ficheEleve('${e.id}')">${h(e.nom)}</td>
       <td><select onchange="setF('${e.id}','niveau',this.value)"><option value="À préciser">À préciser</option>${NIVEAUX.map(n=>`<option ${e.niveau===n?'selected':''}>${n}</option>`).join('')}</select></td>
       <td style="white-space:nowrap"><select style="font-weight:700;min-width:125px;${e.projetType?'background:#fff7ed;border-color:var(--orange)':''}" title="Projet 1 seul = l'élève a déjà un robot (passage de niveau)" onchange="setProjetType('${e.id}',this.value)"><option value="" ${!e.projetType?'selected':''}>Projet 1+2</option><option value="P1" ${e.projetType==='P1'?'selected':''}>Projet 1 seul</option><option value="P2" ${e.projetType==='P2'?'selected':''}>Projet 2 seul</option></select></td>
-      <td class="tt" style="white-space:nowrap"><input type="number" min="0" class="ein" style="width:72px;font-weight:700;${e.duProjet!==undefined&&e.duProjet!==null&&e.duProjet!==''?'background:#fff7ed;border-color:var(--orange)':''}" value="${e.duProjet!==undefined&&e.duProjet!==null&&e.duProjet!==''?e.duProjet:''}" placeholder="${e.projetType==='P1'?(prixP1()[famille(e.niveau)]||0):e.projetType==='P2'?(prixP2()[famille(e.niveau)]||0):(S.prixProjet[famille(e.niveau)]||0)}" title="Vide = prix du niveau" onchange="setPrixProjetE('${e.id}',this.value)"> DT</td>
+      <td class="tt" style="white-space:nowrap"><input type="number" min="0" class="ein" style="width:72px;font-weight:700;${e.duProjet!==undefined&&e.duProjet!==null&&e.duProjet!==''?'background:#fff7ed;border-color:var(--orange)':''}" value="${e.duProjet!==undefined&&e.duProjet!==null&&e.duProjet!==''?e.duProjet:''}" placeholder="${e.projetType==='P1'?(prixP1()[famille(e.niveau)]||0):e.projetType==='P2'?(prixP2()[famille(e.niveau)]||0):prixProjetDe(e.niveau)}" title="Vide = prix du niveau" onchange="setPrixProjetE('${e.id}',this.value)"> DT</td>
       <td><span class="cell ${p?(p>=d&&d?'full':'part'):''}" onclick="cellModal('${e.id}','projet','projet')">${p?dt(p):'—'}</span></td>
       <td class="tt">${!d?'—':p>=d?badge('Réglé','b-ok'):badge(dt(d-p),'b-warn')}</td>
       <td><input class="rq" value="${h(e.rqProjet||'')}" placeholder="—" style="min-width:130px" onchange="setF('${e.id}','rqProjet',this.value)"></td>
@@ -1166,6 +1166,8 @@ function payProjet(){
       <div class="small muted" style="margin:4px 0 0">${nSans} élève(s) sans projet, pas affichés dans le tableau et pas comptés.</div>
       <h3 style="margin-top:16px">💡 Prix par niveau <span class="small muted">(modifiable)</span></h3>
       ${Object.keys(S.prixProjet).map(k=>`<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><span style="flex:1">${h(k)}</span><input type="number" min="0" style="width:90px;font-weight:700" value="${S.prixProjet[k]}" onchange="S.prixProjet['${js(k)}']=+this.value||0;render();toast('Prix ${js(k)} enregistré ✔')"> DT</div>`).join('')}
+      <h3 style="margin-top:16px">🎯 Prix spécial par niveau <span class="small muted">(vide = prix de la famille)</span></h3>
+      ${NIVEAUX.filter(n=>!sansProjetNiv(n)).map(n=>{ const o=(S.prixProjetNiv||{})[n]; return `<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><span style="flex:1">${h(n)}</span><input type="number" min="0" style="width:90px;font-weight:700;${o!==undefined&&o!==null&&o!==''?'background:#fff7ed;border-color:var(--orange)':''}" value="${o!==undefined&&o!==null?o:''}" placeholder="${+S.prixProjet[famille(n)]||0}" onchange="setPrixProjetNiv('${js(n)}',this.value)"> DT</div>`; }).join('')}
       <h3 style="margin-top:16px">🤖 Prix Projet 1 seul <span class="small muted">(élève qui a déjà un robot)</span></h3>
       ${Object.keys(S.prixProjet).map(k=>`<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><span style="flex:1">${h(k)}</span><input type="number" min="0" style="width:90px;font-weight:700" value="${prixP1()[k]??''}" placeholder="à définir" onchange="prixP1()['${js(k)}']=+this.value||0;render();toast('Prix Projet 1 ${js(k)} enregistré ✔')"> DT</div>`).join('')}
       <h3 style="margin-top:16px">🔧 Prix Projet 2 seul</h3>
@@ -2226,6 +2228,10 @@ const stk = id => S.stock.find(s=>s.id===id);
 const kitsOf = sid => S.kits.filter(k=>k.items.some(i=>i.sid===sid));
 const besoinArticle = (sid, pj) => sum(S.kits.filter(k=>!pj||k.projet===pj), k=>sum(k.items.filter(i=>i.sid===sid), i=>i.q*(+k.eleves||0)));
 const coutKit = k => sum(k.items, i=>i.q*(i.prix ?? stk(i.sid)?.prix ?? 0));
+// Prix Projet 1+2 : prix spécial par niveau (S.prixProjetNiv), sinon prix de la famille (S.prixProjet)
+const prixProjetDe = n => { const o=(S.prixProjetNiv||{})[n]; return (o!==undefined && o!==null && o!=='') ? +o : (+S.prixProjet[famille(n)]||0); };
+const sansProjetNiv = n => ((typeof SANSP==='function' ? SANSP() : S.sansProjet)||[]).includes(n);
+function setPrixProjetNiv(n,v){ S.prixProjetNiv = S.prixProjetNiv || {}; if(v===''||v===null) delete S.prixProjetNiv[n]; else S.prixProjetNiv[n] = +v||0; render(); toast('Prix '+n+' enregistré ✔'); }
 // Onglet Stock > Frais par niveau : coût par élève (kits P1 + robots P2 + autres frais) comparé aux frais de « Paiements · Projet 1+2 »
 // Autres frais : liste de frais communs à tous les niveaux (modifiable) + MDF par niveau
 const autresG = () => (S.autresGlob = S.autresGlob || {});
@@ -2249,7 +2255,7 @@ function stockFrais(){
     const f = famille(n), k1 = kitNiv('P1',n), k2 = kitNiv('P2',n);
     const c1 = k1.length ? coutKit(k1[0]) : null, c2 = k2.length ? coutKit(k2[0]) : null, ca = autresTot(n);
     const ct = (c1===null || c2===null) ? null : c1+c2+ca;
-    const fT = +S.prixProjet[f]||0, f1 = +prixP1()[f]||0, f2 = +prixP2()[f]||0;
+    const fT = prixProjetDe(n), f1 = +prixP1()[f]||0, f2 = +prixP2()[f]||0;
     const v = x => x===null ? vide : dt(x), fr = x => x ? dt(x) : vide;
     return '<tr><td><b>'+h(n)+'</b></td><td class="num">'+v(c1)+'</td><td class="num">'+v(c2)+'</td><td class="num">'+(ca?dt(ca):vide)+'</td><td class="num"><b>'+v(ct)+'</b></td>'
       +'<td class="num">'+fr(fT)+'</td><td class="num">'+marge(fT,ct)+'</td>'
