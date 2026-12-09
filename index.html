@@ -2227,13 +2227,16 @@ const kitsOf = sid => S.kits.filter(k=>k.items.some(i=>i.sid===sid));
 const besoinArticle = (sid, pj) => sum(S.kits.filter(k=>!pj||k.projet===pj), k=>sum(k.items.filter(i=>i.sid===sid), i=>i.q*(+k.eleves||0)));
 const coutKit = k => sum(k.items, i=>i.q*(i.prix ?? stk(i.sid)?.prix ?? 0));
 // Onglet Stock > Frais par niveau : coût par élève (kits P1 + robots P2 + autres frais) comparé aux frais de « Paiements · Projet 1+2 »
-// Autres frais : communs à tous les niveaux (boîte, stickers, étain, colle à chaud) + MDF par niveau
-const AUTRES_G = [['boite','Boîte'],['stickers','Stickers'],['etain','Étain'],['colle','Colle à chaud']];
+// Autres frais : liste de frais communs à tous les niveaux (modifiable) + MDF par niveau
 const autresG = () => (S.autresGlob = S.autresGlob || {});
-const autresGTot = () => AUTRES_G.reduce((s,[k])=>s+(+autresG()[k]||0),0);
+const autresItems = () => (S.autresItems = S.autresItems || [{k:'boite',l:'Boîte'},{k:'stickers',l:'Stickers'},{k:'etain',l:'Étain'},{k:'colle',l:'Colle à chaud'}]);
+const autresGTot = () => autresItems().reduce((s,it)=>s+(+autresG()[it.k]||0),0);
 const mdfNiv = n => +((S.autresFrais||{})[n]||{}).mdf || 0;
 const autresTot = n => autresGTot() + mdfNiv(n);
 function setAutreG(k,v){ autresG()[k] = +v||0; render(); }
+function renAutreG(k,v){ const it = autresItems().find(x=>x.k===k); if(it) it.l = String(v).trim() || it.l; render(); }
+function addAutreG(){ autresItems().push({k:'f'+Date.now().toString(36), l:'Nouveau frais'}); render(); }
+function delAutreG(k){ S.autresItems = autresItems().filter(x=>x.k!==k); delete autresG()[k]; render(); }
 function setMdf(n,v){ S.autresFrais = S.autresFrais || {}; const a = S.autresFrais[n] = S.autresFrais[n] || {}; a.mdf = +v||0; render(); }
 function stockFrais(){
   const kitNiv = (pj,n) => S.kits.filter(k=>k.projet===pj && (k.niveaux||[]).includes(n));
@@ -2254,16 +2257,22 @@ function stockFrais(){
       +'<td class="num">'+fr(f2)+'</td><td class="num">'+marge(f2,c2)+'</td></tr>';
   }).join('');
   const num = (val,onch) => '<input type="number" min="0" step="any" value="'+val+'" style="width:76px;padding:4px 6px" onchange="'+onch+'"> DT';
-  const rowG = '<tr>'+AUTRES_G.map(([k])=>'<td class="num">'+num(+autresG()[k]||0,'setAutreG(\''+k+'\',this.value)')+'</td>').join('')+'<td class="num"><b>'+dt(autresGTot())+'</b></td></tr>';
+  const rowsG = autresItems().map(it=>'<tr><td><input value="'+h(it.l)+'" style="width:180px;padding:4px 6px;font-weight:600" onchange="renAutreG(\''+it.k+'\',this.value)"></td>'
+    +'<td class="num">'+num(+autresG()[it.k]||0,'setAutreG(\''+it.k+'\',this.value)')+'</td>'
+    +'<td><button class="btn sm r" title="Supprimer" onclick="delAutreG(\''+it.k+'\')">✕</button></td></tr>').join('');
   const rowsM = nivs.map(n=>'<tr><td><b>'+h(n)+'</b></td><td class="num">'+num(mdfNiv(n),'setMdf(\''+n.replace(/'/g,"\\'")+'\',this.value)')+'</td><td class="num">'+dt(autresGTot())+'</td><td class="num"><b>'+dt(autresTot(n))+'</b></td></tr>').join('');
+  const totMdf = nivs.reduce((s,n)=>s+mdfNiv(n),0), totAutres = nivs.reduce((s,n)=>s+autresTot(n),0);
   return '<div class="card"><h3>💰 Frais par niveau</h3>'
     +'<p style="margin:4px 0 10px;color:#64748b;font-size:13px">Coût par élève : kit Projet 1 + robot Projet 2 + autres frais (tableaux en bas) · Frais = « Paiements · Projet 1+2 » · Marge = frais − coût · — = pas de kit ou pas de prix</p>'
     +'<div class="tw"><table><tr><th>Niveau</th><th class="num">Coût P1</th><th class="num">Coût P2</th><th class="num">Autres frais</th><th class="num">Coût total</th><th class="num">Frais P1+2</th><th class="num">Marge P1+2</th><th class="num">Frais P1 seul</th><th class="num">Marge P1</th><th class="num">Frais P2 seul</th><th class="num">Marge P2</th></tr>'
     +rows+'</table></div></div>'
-    +'<div class="card"><h3>🧰 Autres frais communs (tous les niveaux, par élève)</h3>'
-    +'<div class="tw"><table><tr>'+AUTRES_G.map(([,l])=>'<th class="num">'+l+'</th>').join('')+'<th class="num">Total</th></tr>'+rowG+'</table></div></div>'
+    +'<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h3 style="margin:0">🧰 Autres frais communs (tous les niveaux, par élève)</h3><button class="btn sm" onclick="addAutreG()">+ Ajouter un frais</button></div>'
+    +'<p style="margin:4px 0 10px;color:#64748b;font-size:13px">Cliquez sur un nom ou un montant pour le modifier · ✕ pour supprimer</p>'
+    +'<div class="tw"><table><tr><th>Frais</th><th class="num">Montant</th><th></th></tr>'+rowsG
+    +'<tr style="background:#f1f5f9"><td><b>Total</b></td><td class="num"><b>'+dt(autresGTot())+'</b></td><td></td></tr></table></div></div>'
     +'<div class="card"><h3>🪵 MDF par niveau (par élève)</h3>'
-    +'<div class="tw"><table><tr><th>Niveau</th><th class="num">MDF</th><th class="num">Frais communs</th><th class="num">Total autres frais</th></tr>'+rowsM+'</table></div></div>';
+    +'<div class="tw"><table><tr><th>Niveau</th><th class="num">MDF</th><th class="num">Frais communs</th><th class="num">Total autres frais</th></tr>'+rowsM
+    +'<tr style="background:#f1f5f9"><td><b>Total</b></td><td class="num"><b>'+dt(totMdf)+'</b></td><td class="num"><b>'+dt(autresGTot()*nivs.length)+'</b></td><td class="num"><b>'+dt(totAutres)+'</b></td></tr></table></div></div>';
 }
 VIEWS.stock = () => {
   setHead('Stock & matériel', 'Entrées · Sorties (avec dates) · Reste · Besoin · Manque');
