@@ -1380,7 +1380,40 @@ function recu(id){
 function printRecu(){ $('#printZone').innerHTML = $('#rc').outerHTML; window.print(); }
 
 /* ---------------- ÉTAT DE CAISSE ---------------- */
-let F_C = {tab:'', detail:false};
+let F_C = {tab:'', detail:false, comp:''};
+/* ---- caisse Compétitions : une caisse séparée (recettes, dépenses, solde) par compétition ---- */
+function caisseComps(sel,row){
+  const okId=new Set(S.competitions.map(c=>c.id)), auto=recettesAuto('competition',null), man=S.caisse.filter(c=>c.compte==='competition');
+  const byD=(a,b)=>String(a.date).localeCompare(String(b.date)), col=v=>v<0?'var(--bad)':'var(--green)';
+  const mk=(c,tx,mv)=>{ let rec;
+    if(F_C.detail) rec=tx.map(x=>({date:x.date, libelle:elv(x.eleve)?.nom||'?', montant:x.montant, rq:x.mode, auto:1}));
+    else { const g={}; tx.forEach(x=>{ (g[x.date]=g[x.date]||{date:x.date,montant:0,n:0,auto:1}); g[x.date].montant+=+x.montant||0; g[x.date].n++; }); rec=Object.values(g).map(r=>({...r, libelle:`Frais de participation (${r.n} paiement${r.n>1?'s':''})`})); }
+    rec=[...rec, ...mv.filter(x=>x.sens==='in')].sort(byD); const dep=mv.filter(x=>x.sens!=='in').sort(byD);
+    const rin=sum(rec,x=>+x.montant||0), rout=sum(dep,x=>+x.montant||0); return {c, rec, dep, rin, rout, solde:rin-rout}; };
+  const all=[...S.competitions].sort(byD).map(c=>mk(c, auto.filter(x=>x.trim===c.id), man.filter(x=>x.refComp===c.id)));
+  const oTx=auto.filter(x=>!okId.has(x.trim)), oMv=man.filter(x=>!okId.has(x.refComp));
+  if(oTx.length||oMv.length) all.push(mk({id:'', nom:'Sans compétition', autre:1}, oTx, oMv));
+  if(F_C.comp && !all.some(b=>b.c.id===F_C.comp)) F_C.comp='';
+  const L=all.filter(b=>!F_C.comp||b.c.id===F_C.comp);
+  const tbl=(b,k,titre,bg,tot)=>`<div class="card tw" style="padding:0"><table class="ledger"><tr><th colspan="5" style="background:${bg}">${titre} · ${h(b.c.nom)} <span style="float:right;font-weight:400">${b[k].length} ligne(s)</span></th></tr><tr><th>Date</th><th>Libellés</th><th class="num">Montant</th><th>RQ</th><th></th></tr>
+      ${b[k].map(x=>row({...x, libelle:String(x.libelle||'').replace(b.c.nom+' – ','')})).join('')||`<tr><td colspan="5" class="empty">Aucune ${k==='rec'?'recette':'dépense'}.</td></tr>`}
+      <tr class="tot"><td></td><td>TT</td><td class="num">${dt(tot)}</td><td colspan="2"></td></tr>${k==='dep'?`<tr class="tot"><td></td><td>Solde caisse ${h(b.c.nom)}</td><td class="num" style="color:${col(b.solde)}">${dt(b.solde)}</td><td colspan="2"></td></tr>`:''}</table></div>`;
+  const bloc=b=>`<div style="margin-bottom:30px">
+    <div class="dayhead" style="background:linear-gradient(90deg,#7b3f86,#2e8fc0);flex-wrap:wrap;margin-bottom:12px">🏆 CAISSE ${h(b.c.nom).toUpperCase()}<span>${b.c.date?fmtD(b.c.date):''}${b.c.lieu?' · '+h(b.c.lieu):''}</span>
+      ${b.c.autre?'<span>Cliquez sur ✏️ pour choisir la compétition</span>':`<span class="cbtns" style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap"><button class="gadd" onclick="compRecette('${b.c.id}')">+ Recette</button><button class="gadd" onclick="compDepense('${b.c.id}')">+ Dépense</button></span>`}</div>
+    <div class="grid kpis">
+      <div class="kpi g"><div class="l">Recettes</div><div class="v">${dt(b.rin)}</div></div>
+      <div class="kpi" style="border-left-color:var(--bad)"><div class="l">Dépenses</div><div class="v">${dt(b.rout)}</div></div>
+      <div class="kpi b"><div class="l">Solde caisse ${h(b.c.nom)}</div><div class="v" style="color:${col(b.solde)}">${dt(b.solde)}</div></div></div>
+    <div class="grid two" style="align-items:start">${tbl(b,'rec','RECETTES','var(--green)',b.rin)}${tbl(b,'dep','DÉPENSES','var(--bad)',b.rout)}</div></div>`;
+  const T=k=>sum(all,b=>b[k]);
+  const recap=!F_C.comp&&all.length>1?`<div class="card tw" style="padding:0"><table class="ledger"><tr><th>Récapitulatif</th><th class="num">Recettes</th><th class="num">Dépenses</th><th class="num">Solde</th></tr>
+    ${all.map(b=>`<tr><td><b>${h(b.c.nom)}</b></td><td class="num">${dt(b.rin)}</td><td class="num">${dt(b.rout)}</td><td class="num" style="color:${col(b.solde)}"><b>${dt(b.solde)}</b></td></tr>`).join('')}
+    <tr class="tot"><td>TT</td><td class="num">${dt(T('rin'))}</td><td class="num">${dt(T('rout'))}</td><td class="num" style="color:${col(T('solde'))}">${dt(T('solde'))}</td></tr></table></div>`:'';
+  return `<div class="toolbar">${sel}<select style="font-weight:600" onchange="F_C.comp=this.value;render()"><option value="">Toutes les compétitions</option>${all.filter(b=>b.c.id).map(b=>`<option value="${b.c.id}" ${F_C.comp===b.c.id?'selected':''}>${h(b.c.nom)}</option>`).join('')}</select>
+    <label class="small" style="display:flex;gap:6px;align-items:center;margin-left:8px"><input type="checkbox" ${F_C.detail?'checked':''} onchange="F_C.detail=this.checked;render()"> Détail par élève</label></div>
+  ${L.map(bloc).join('')||'<div class="card empty">Aucune compétition.</div>'}${recap}`;
+}
 VIEWS.caisse = () => {
   if(!F_C.tab) F_C.tab = curTrim();
   const compte = F_C.tab==='projet' ? 'projet' : F_C.tab==='competition' ? 'competition' : F_C.tab==='masterclass' ? 'masterclass' : F_C.tab==='competiteurs' ? 'competiteurs' : 'academie', t = compte!=='academie'?null:F_C.tab;
@@ -1409,6 +1442,7 @@ VIEWS.caisse = () => {
     ${dups.map(([a,b])=>`<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px;padding:6px;background:#fff;border-radius:8px">
       ${[a,b].map(x=>`<span style="flex:1;min-width:230px"><b>${fmtD(x.date)}</b> · ${h(x.libelle)} · <b>${dt(x.montant)}</b>${x.refCharge?' <span class="small muted">(Charges)</span>':''} <button class="btn sm r" onclick="dupDel('${x.id}','${(x===a?b:a).id}')">🗑 Supprimer celui-ci</button></span>`).join('')}
       <button class="btn sm g" onclick="dupNot('${a.id}','${b.id}')">Ce n'est pas un doublon</button></div>`).join('')}</div>`:'';
+  if(compte==='competition') return dupBox + caisseComps(sel,row);
   return chBox + dupBox + `<div class="toolbar">${sel}<label class="small" style="display:flex;gap:6px;align-items:center;margin-left:8px"><input type="checkbox" ${F_C.detail?'checked':''} onchange="F_C.detail=this.checked;render()"> Détail par élève</label>
     <span class="sp"></span><button class="btn g" onclick="mvt('in')">+ Recette</button><button class="btn" onclick="mvt('out')">+ Dépense</button></div>
   <div class="grid kpis">
@@ -1477,9 +1511,10 @@ function mvt(sens, id){
   if(compte==='competition' && sens==='out' && !id) return compDepense();
   const c = c0 || {sens, compte, date:TODAY};
   formModal((id?'Modifier – ':'')+(sens==='in'?'Recette':'Dépense'), [
+    ...(compte==='competition'?[{k:'refComp',label:'Compétition',type:'select',full:1,options:[...(comp(c.refComp)?[]:[['','— choisir —']]),...S.competitions.map(x=>[x.id,`${x.nom} – ${fmtD(x.date)}`])]}]:[]),
     {k:'date',label:'Date',type:'date',req:1},{k:'cat',label:'Catégorie',type:'select',options:[...(sens==='in'?CAT_IN:compte==='competition'?CAT_COMP:CAT_OUT),['__new','➕ Ajouter une catégorie…']]},
     {k:'libelle',label:'Libellé',full:1,req:1},{k:'montant',label:'Montant (DT)',type:'number',req:1},{k:'mode',label:'Payé en',type:'select',options:MODES},{k:'rq',label:'RQ (remarque)'},
-  ], {...c, mode:c.mode||payMode(c)}, fd => { fd.montant=+fd.montant; if(!(fd.montant>0)){toast('Montant invalide');return false;} if(id) Object.assign(c,fd); else { const nw={id:uid('c'), sens, compte, ...fd}; const d=S.caisse.find(x=>dupMatch(x,nw));
+  ], {...c, mode:c.mode||payMode(c)}, fd => { fd.montant=+fd.montant; if(!(fd.montant>0)){toast('Montant invalide');return false;} if(id){ const a=comp(c.refComp), b=comp(fd.refComp); if(compte==='competition'&&a&&b&&a!==b) fd.libelle=fd.libelle.replace(a.nom+' – ',b.nom+' – '); Object.assign(c,fd); } else { const nw={id:uid('c'), sens, compte, ...fd}; const d=S.caisse.find(x=>dupMatch(x,nw));
       if(d && !confirm(`⚠ Cette ${sens==='in'?'recette':'dépense'} existe peut-être déjà dans la caisse :\n${fmtD(d.date)} · ${d.libelle} · ${dt(d.montant)}\n\nOK = l'ajouter quand même · Annuler = ne pas l'ajouter`)) return; S.caisse.push(nw); } });
   catNewHook(sens==='in'?'CAT_IN':compte==='competition'?'CAT_COMP':'CAT_OUT', c.cat);
 }
