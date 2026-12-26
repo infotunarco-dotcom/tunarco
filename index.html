@@ -2318,8 +2318,8 @@ function stockFrais(){
 VIEWS.stock = () => {
   setHead('Stock & matériel', 'Entrées · Sorties (avec dates) · Reste · Besoin · Manque');
   const tab = (k,l) => `<button class="${F_ST===k?'on':''}" onclick="F_ST='${k}';render()">${l}</button>`;
-  const tabs = `<div class="tabs">${tab('tous','📦 Tableau de stock')}${tab('P1','🔧 Kits Projet 1')}${tab('P2','🤖 Robots (Projet 2)')}${tab('frais','💰 Frais par niveau')}${tab('competition','🏆 Matériel compétitions')}</div>`;
-  return tabs + (F_ST==='P1'||F_ST==='P2' ? stockProjet(F_ST) : F_ST==='frais' ? stockFrais() : F_ST==='competition' ? stockComp() : stockListe());
+  const tabs = `<div class="tabs">${tab('tous','📦 Tableau de stock')}${tab('P1','🔧 Kits Projet 1')}${tab('P2','🤖 Robots (Projet 2)')}${tab('besoins','📋 Besoins P1 + P2')}${tab('frais','💰 Frais par niveau')}${tab('competition','🏆 Matériel compétitions')}</div>`;
+  return tabs + (F_ST==='P1'||F_ST==='P2' ? stockProjet(F_ST) : F_ST==='besoins' ? stockBesoins() : F_ST==='frais' ? stockFrais() : F_ST==='competition' ? stockComp() : stockListe());
 };
 const CATS = [
   ['LED','💡'],['Résistances','〰️'],['Fils & câblage','🧵'],['Boutons & interrupteurs','🔘'],['Afficheurs','🖥️'],['Capteurs','📡'],
@@ -2409,6 +2409,20 @@ function stockListe(){
       <tr class="tot"><td></td><td>TOTAL</td><td></td><td class="num">${T.init}</td><td class="num">${T.sortie}</td><td class="num">${T.reste}</td><td class="num">${T.besoin}</td><td class="num" style="color:var(--bad)">${T.manque}</td><td></td><td></td><td></td>${isAdmin()?'<td></td>':''}<td class="small">à acheter : <b>${dt(T.cout)}</b></td></tr></tbody>
     </table></div>
     <div class="small muted">📥 = entrée (réception, avec la date) · 📤 = sortie (utilisé, avec la date) · 🕘 = historique · Reste = Stock initial − Sorties · Besoin = quantités des kits Projet 1 + Projet 2 × nombre d'élèves · Manque = Besoin − Reste</div>`;
+}
+function stockBesoins(){
+  const L = S.stock.filter(s=>s.type!=='competition').map(s=>{ const p1=besoinArticle(s.id,'P1'), p2=besoinArticle(s.id,'P2'), t=p1+p2, d=(s.qte||0)-(s.panne||0), m=Math.max(0,t-d); return {s,p1,p2,t,d,m,c:m*(s.prix||0)}; })
+    .filter(x=>x.t).sort((a,b)=>a.s.ref.localeCompare(b.s.ref));
+  const el = pj => sum(S.kits.filter(k=>k.projet===pj), k=>+k.eleves||0);
+  const cout = sum(L,x=>x.c);
+  return `<div class="grid kpis">
+    <div class="kpi"><div class="l">Élèves</div><div class="v">${el('P1')} + ${el('P2')}</div><div class="s">Projet 1 + Projet 2, tous les niveaux</div></div>
+    <div class="kpi b"><div class="l">Composants différents</div><div class="v">${L.length}</div><div class="s">${sum(L,x=>x.t)} pièces / jeux au total</div></div>
+    <div class="kpi o"><div class="l">À acheter</div><div class="v">${dt(cout)}</div><div class="s">manque × prix</div></div>
+  </div>
+  <div class="card"><h3>📋 Besoins totaux Projet 1 + Projet 2 (tous les niveaux)</h3><div class="tw"><table><tr><th>Réf.</th><th>Composant</th><th class="num">Projet 1</th><th class="num">Projet 2</th><th class="num">TOTAL</th><th class="num">Disponible</th><th class="num">Manque</th><th class="num">Prix unit.</th><th class="num">Coût du manque</th></tr>
+    ${L.map(x=>`<tr><td><code style="font-weight:700;color:var(--navy)">${h(x.s.ref)}</code></td><td>${h(x.s.nom)}</td><td class="num">${x.p1||'—'}</td><td class="num">${x.p2||'—'}</td><td class="num"><b style="font-size:15px">${x.t}</b></td><td class="num">${x.d}</td><td class="num">${x.m?badge(x.m,'b-bad'):badge('0','b-ok')}</td><td class="num">${dt(x.s.prix||0)}</td><td class="num">${x.m?dt(x.c):'—'}</td></tr>`).join('')||'<tr><td colspan="9" class="empty">Aucun besoin : saisissez le nombre d\'élèves dans les kits.</td></tr>'}
+    <tr class="tot"><td></td><td><b>TOTAL</b></td><td class="num">${sum(L,x=>x.p1)}</td><td class="num">${sum(L,x=>x.p2)}</td><td class="num"><b>${sum(L,x=>x.t)}</b></td><td></td><td class="num">${sum(L,x=>x.m)}</td><td></td><td class="num"><b>${dt(cout)}</b></td></tr></table></div></div>`;
 }
 function stockProjet(pj){
   const kits = S.kits.filter(k=>k.projet===pj);
